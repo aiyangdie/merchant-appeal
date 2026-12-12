@@ -20,7 +20,7 @@ jobs:
         run: |
           set -eu
           cp package-lock.json "$RUNNER_TEMP/before.json"
-          npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-exact nodemailer@10.6.6 uuid@11.1.1
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-exact nodemailer@10.6.6 uuid@11.1.1 react-router-dom@7.18.7
           npm audit --json > "$RUNNER_TEMP/summary.json" || test "$?" = 1
           node <<'JS'
           const previous = require(process.env.RUNNER_TEMP + '/before.json').packages;
