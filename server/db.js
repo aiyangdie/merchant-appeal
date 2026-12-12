@@ -380,15 +380,6 @@ export async function initDatabase() {
     await pool.execute(`ALTER TABLE conversation_analyses ADD COLUMN ${col}`).catch(() => {})
   }
 
-  // learning_metrics 新增聚合列
-  for (const col of [
-    "avg_professionalism DECIMAL(5,2) DEFAULT 0.00 AFTER avg_user_satisfaction",
-    "avg_appeal_success DECIMAL(5,2) DEFAULT 0.00 AFTER avg_professionalism",
-    "product_recommendation_count INT DEFAULT 0 AFTER avg_appeal_success",
-  ]) {
-    await pool.execute(`ALTER TABLE learning_metrics ADD COLUMN ${col}`).catch(() => {})
-  }
-
   // 规则变更日志：审计追踪
   await pool.execute(`
     CREATE TABLE IF NOT EXISTS rule_change_log (
@@ -414,6 +405,9 @@ export async function initDatabase() {
       avg_collection_turns DECIMAL(5,2) DEFAULT 0.00,
       avg_completion_rate DECIMAL(5,2) DEFAULT 0.00,
       avg_user_satisfaction DECIMAL(5,2) DEFAULT 0.00,
+      avg_professionalism DECIMAL(5,2) DEFAULT 0.00,
+      avg_appeal_success DECIMAL(5,2) DEFAULT 0.00,
+      product_recommendation_count INT DEFAULT 0,
       completion_count INT DEFAULT 0,
       drop_off_count INT DEFAULT 0,
       top_drop_off_fields JSON,
@@ -424,6 +418,19 @@ export async function initDatabase() {
       UNIQUE KEY uk_date (metric_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `)
+
+  // 先建表再升级旧库。重复列可忽略，其他错误必须暴露。
+  for (const col of [
+    "avg_professionalism DECIMAL(5,2) DEFAULT 0.00 AFTER avg_user_satisfaction",
+    "avg_appeal_success DECIMAL(5,2) DEFAULT 0.00 AFTER avg_professionalism",
+    "product_recommendation_count INT DEFAULT 0 AFTER avg_appeal_success",
+  ]) {
+    try {
+      await pool.execute(`ALTER TABLE learning_metrics ADD COLUMN ${col}`)
+    } catch (err) {
+      if (err.code !== 'ER_DUP_FIELDNAME') throw err
+    }
+  }
 
   // ========== AI 智能标签 & 聚合 & 熔断 ==========
 
