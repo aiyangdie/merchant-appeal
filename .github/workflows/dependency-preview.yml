@@ -1,0 +1,42 @@
+name: Preview compatible dependency updates
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Review npm lockfile changes without running lifecycle scripts
+        working-directory: .
+        run: |
+          set -eu
+          cp package-lock.json "$RUNNER_TEMP/before.json"
+          npm install --package-lock-only --ignore-scripts --no-fund --no-audit --save-exact nodemailer@10.6.6 uuid@11.1.1
+          npm audit --json > "$RUNNER_TEMP/summary.json" || test "$?" = 1
+          node <<'JS'
+          const previous = require(process.env.RUNNER_TEMP + '/before.json').packages;
+          const updated = require('./package-lock.json').packages;
+          const report = require(process.env.RUNNER_TEMP + '/summary.json');
+          if (report.error) throw new Error(report.error.code);
+          console.log('Audit totals', JSON.stringify(report.metadata?.vulnerabilities));
+          for (const [dep,item] of Object.entries(report.vulnerabilities)) {
+            if (item.severity === 'high' || item.severity === 'critical' || item.isDirect) console.log('Upgrade review',dep,item.severity,item.fixAvailable?.version || '')
+          }
+          for (const key of new Set([...Object.keys(previous), ...Object.keys(updated)])) {
+            const entry = updated[key] || null;
+            if (!key.startsWith('node_modules/') || JSON.stringify(previous[key] || null) === JSON.stringify(entry)) continue;
+            if (entry?.resolved && !/^https:\/\/registry\.(npmjs\.org|npmmirror\.com)\//.test(entry.resolved)) throw new Error('Unexpected package origin');
+            console.log('Lock update', JSON.stringify([key,entry]));
+          }
+          JS
+          npm audit --omit=dev --json > "$RUNNER_TEMP/runtime.json" || test "$?" = 1
+          node -e "console.log('Runtime totals',JSON.stringify(require(process.env.RUNNER_TEMP+'/runtime.json').metadata.vulnerabilities))"
