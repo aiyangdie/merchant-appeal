@@ -1,9 +1,12 @@
 node_modules/
 dist/
 .env
-.env.local
-.env.production
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 *.log
 data/
 backups/

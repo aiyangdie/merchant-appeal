@@ -1,0 +1,18 @@
+# Keep local configuration, key material and runtime data out of COPY.
+.git
+.github
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/node_modules
+**/coverage
+**/dist
+**/*.log
+**/logs
+**/backups
+**/uploads
+data
