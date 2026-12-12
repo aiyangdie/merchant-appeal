@@ -28,6 +28,21 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
+    - name: Check runtime dependencies
+      run: |
+        npm audit --omit=dev --json > "$RUNNER_TEMP/runtime.json" || test "$?" = 1
+        node <<'JS'
+        const report = require(process.env.RUNNER_TEMP + '/runtime.json')
+        if (!report.metadata || report.error) throw new Error('Could not verify dependency status')
+        const counts = report.metadata.vulnerabilities
+        console.log('Runtime totals', JSON.stringify(counts))
+        const direct = Object.entries(report.vulnerabilities).filter(([, value]) => value.isDirect)
+        for (const [name, value] of direct) {
+          console.log('Review dependency', name, value.severity, value.fixAvailable?.version || '')
+        }
+        if (counts.critical > 0) process.exitCode = 1
+        JS
+
     - name: Run lint
       run: npm run lint --if-present
 
