@@ -22,7 +22,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: '20'
+        node-version: '22'
         cache: 'npm'
 
     - name: Install dependencies
@@ -54,6 +54,24 @@ jobs:
       env:
         CI: true
 
+    - name: Verify container and mail formatting without network access
+      if: github.event_name == 'pull_request'
+      run: |
+        docker build -t appeal-pr:check .
+        docker run --rm --network none --entrypoint node -i appeal-pr:check --input-type=module <<'JS'
+        import assert from 'node:assert/strict'
+        import { existsSync } from 'node:fs'
+        import nodemailer from 'nodemailer'
+        import { v4, validate } from 'uuid'
+        assert.notEqual(process.getuid(), 0)
+        assert.ok(existsSync('dist') && existsSync('server/index.js'))
+        assert.ok(!existsSync('.env') && !existsSync('.git') && !existsSync('node_modules/jest'))
+        assert.ok(validate(v4()))
+        const local = nodemailer.createTransport({ jsonTransport: true })
+        const info = await local.sendMail({from: 'local@example.invalid', to: 'test@example.invalid', subject: 'format', text: 'check'})
+        assert.equal(JSON.parse(info.message).text, 'check')
+        JS
+
     - name: Upload build artifacts
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
@@ -75,7 +93,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: '20'
+        node-version: '22'
         cache: 'npm'
 
     - name: Install dependencies
