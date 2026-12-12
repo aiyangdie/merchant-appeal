@@ -6,36 +6,74 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: '20'
+        node-version: '22'
         cache: 'npm'
 
     - name: Install dependencies
       run: npm ci
 
+    - name: Check runtime dependencies
+      run: |
+        npm audit --omit=dev --json > "$RUNNER_TEMP/runtime.json" || test "$?" = 1
+        node <<'JS'
+        const report = require(process.env.RUNNER_TEMP + '/runtime.json')
+        if (!report.metadata || report.error) throw new Error('Could not verify dependency status')
+        const counts = report.metadata.vulnerabilities
+        console.log('Runtime totals', JSON.stringify(counts))
+        const direct = Object.entries(report.vulnerabilities).filter(([, value]) => value.isDirect)
+        for (const [name, value] of direct) {
+          console.log('Review dependency', name, value.severity, value.fixAvailable?.version || '')
+        }
+        if (counts.critical > 0) process.exitCode = 1
+        JS
+
     - name: Run lint
-      run: npm run lint || true
+      run: npm run lint --if-present
 
     - name: Run tests
-      run: npm test || true
+      run: npm run test:ci
 
     - name: Build
       run: npm run build
       env:
         CI: true
 
+    - name: Verify container and mail formatting without network access
+      if: github.event_name == 'pull_request'
+      run: |
+        docker build -t appeal-pr:check .
+        docker run --rm --network none --entrypoint node -i appeal-pr:check --input-type=module <<'JS'
+        import assert from 'node:assert/strict'
+        import { existsSync } from 'node:fs'
+        import nodemailer from 'nodemailer'
+        import { v4, validate } from 'uuid'
+        assert.notEqual(process.getuid(), 0)
+        assert.ok(existsSync('dist') && existsSync('server/index.js'))
+        assert.ok(!existsSync('.env') && !existsSync('.git') && !existsSync('node_modules/jest'))
+        assert.ok(validate(v4()))
+        const local = nodemailer.createTransport({ jsonTransport: true })
+        const info = await local.sendMail({from: 'local@example.invalid', to: 'test@example.invalid', subject: 'format', text: 'check'})
+        assert.equal(JSON.parse(info.message).text, 'check')
+        JS
+
     - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: dist
         path: dist/
@@ -44,31 +82,35 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: '20'
+        node-version: '22'
         cache: 'npm'
 
     - name: Install dependencies
       run: npm ci
 
     - name: Download build artifacts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: dist
         path: dist/
 
     - name: Check deploy configuration
       id: check_deploy
+      env:
+        DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       run: |
-        if [ -n "${{ secrets.DEPLOY_HOST }}" ]; then
+        if [ -n "$DEPLOY_HOST" ]; then
           echo "configured=true" >> $GITHUB_OUTPUT
         else
           echo "configured=false" >> $GITHUB_OUTPUT
@@ -77,7 +119,7 @@ jobs:
 
     - name: Deploy to server
       if: steps.check_deploy.outputs.configured == 'true'
-      uses: appleboy/ssh-action@v1
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       with:
         host: ${{ secrets.DEPLOY_HOST }}
         username: ${{ secrets.DEPLOY_USER }}

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import {
-  registerUser, getUserByPhone, getUserById, updateUserApiMode,
+  isChinese, registerUser, getUserByPhone, getUserById, updateUserApiMode,
   deductBalance, getUserSessions, trackUserAction,
   updateUserActivity, incrementLoginCount, incrementUserMessages,
   incrementUserSpent, getUserTokenUsage, getUserTokenStats,
@@ -40,17 +40,27 @@ router.post('/register', authLimiter, async (req, res) => {
       return res.status(400).json({ error: '请输入正确的手机号' })
     }
     
+    if (typeof nickname !== 'string' || !isChinese(nickname) || nickname.trim().length > 20) {
+      return res.status(400).json({ error: '名称必须为中文（不超过20字）' })
+    }
+
     const existingUser = await getUserByPhone(phone)
     if (existingUser) {
       return res.status(400).json({ error: '该手机号已注册' })
     }
     
-    const user = await registerUser({ phone, nickname })
+    const { user, isNew } = await registerUser(phone, nickname.trim())
+    if (!isNew) {
+      return res.status(400).json({ error: '该手机号已注册' })
+    }
     const token = signToken({ userId: user.id })
     
     await trackUserAction(user.id, 'register', { phone })
     
-    res.json({ success: true, token, user })
+    res.json({
+      success: true, token,
+      user: { id: user.id, phone: user.phone, nickname: user.nickname, balance: user.balance },
+    })
   } catch (error) {
     console.error('Register error:', error)
     res.status(500).json({ error: '注册失败' })
@@ -67,7 +77,7 @@ router.post('/login', authLimiter, async (req, res) => {
     
     const user = await getUserByPhone(phone)
     if (!user) {
-      return res.status(404).json({ error: '用户不存在，请先注册' })
+      return res.status(404).json({ error: '该手机号未注册，请先注册' })
     }
     
     const token = signToken({ userId: user.id })

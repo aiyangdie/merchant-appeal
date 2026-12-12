@@ -29,6 +29,9 @@ const createTestApp = () => {
   });
 
   app.use((err, req, res, next) => {
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Payload too large' });
+    }
     res.status(500).json({ error: 'Internal Server Error' });
   });
 

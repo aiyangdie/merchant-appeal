@@ -34,14 +34,14 @@
     "html2canvas": "^1.4.1",
     "js-tiktoken": "^1.0.21",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "mysql2": "^3.16.3",
     "node-fetch": "^3.3.2",
-    "nodemailer": "^8.0.5",
+    "nodemailer": "^10.6.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
-    "uuid": "^10.0.0",
+    "react-router-dom": "^7.18.7",
+    "uuid": "^11.1.1",
     "winston": "^3.19.0"
   },
   "devDependencies": {
@@ -77,6 +77,6 @@
     "verbose": true
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   }
 }
