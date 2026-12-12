@@ -6,16 +6,21 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: '20'
         cache: 'npm'
@@ -24,10 +29,10 @@ jobs:
       run: npm ci
 
     - name: Run lint
-      run: npm run lint || true
+      run: npm run lint --if-present
 
     - name: Run tests
-      run: npm test || true
+      run: npm run test:ci
 
     - name: Build
       run: npm run build
@@ -35,7 +40,7 @@ jobs:
         CI: true
 
     - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: dist
         path: dist/
@@ -44,14 +49,16 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
 
     steps:
     - name: Checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: '20'
         cache: 'npm'
@@ -60,15 +67,17 @@ jobs:
       run: npm ci
 
     - name: Download build artifacts
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: dist
         path: dist/
 
     - name: Check deploy configuration
       id: check_deploy
+      env:
+        DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       run: |
-        if [ -n "${{ secrets.DEPLOY_HOST }}" ]; then
+        if [ -n "$DEPLOY_HOST" ]; then
           echo "configured=true" >> $GITHUB_OUTPUT
         else
           echo "configured=false" >> $GITHUB_OUTPUT
@@ -77,7 +86,7 @@ jobs:
 
     - name: Deploy to server
       if: steps.check_deploy.outputs.configured == 'true'
-      uses: appleboy/ssh-action@v1
+      uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
       with:
         host: ${{ secrets.DEPLOY_HOST }}
         username: ${{ secrets.DEPLOY_USER }}
